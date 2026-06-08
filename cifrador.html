@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cifrador Profesional | Jorge Linares</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-gray-100 min-h-screen p-6">
+    <div class="max-w-4xl mx-auto bg-slate-900 p-8 rounded-2xl shadow-2xl border border-slate-700">
+        <header class="mb-8 border-b border-slate-700 pb-4">
+            <h1 class="text-3xl font-bold text-blue-400">Cifrador Profesional - Jorge Linares</h1>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div class="space-y-4">
+                <input type="text" id="secretKey" placeholder="Clave Secreta" class="w-full bg-slate-800 border border-slate-600 rounded p-2 text-white">
+                <textarea id="payloadData" rows="4" class="w-full bg-slate-800 border border-slate-600 rounded p-2 text-sm text-emerald-300">{"usuario": "JorgeLinares"}</textarea>
+                <button onclick="generarJWT()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded transition">Firmar y Cifrar</button>
+            </div>
+            
+            <div class="space-y-4">
+                <h2 class="text-lg font-semibold text-purple-400">Token Resultante</h2>
+                <button onclick="copiarAlPortapapeles()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded transition">📋 Copiar Token al Portapapeles</button>
+                <textarea id="jwtResult" rows="5" readonly class="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-amber-300 break-all" placeholder="El token aparecerá aquí..."></textarea>
+            </div>
+        </div>
+
+        <div class="mt-8 border-t border-slate-700 pt-6">
+            <h2 class="text-xl font-bold text-green-400 mb-4">Validación y Verificación</h2>
+            <div class="flex gap-4">
+                <input type="text" id="verifyKey" placeholder="Clave para validar" class="flex-1 bg-slate-800 border border-slate-600 rounded p-2 text-white">
+                <button onclick="verificarJWT()" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded transition">Validar Token</button>
+            </div>
+            <div id="validationResult" class="mt-4 p-4 bg-slate-950 rounded border border-slate-800 text-slate-300 text-sm break-words">
+                Presiona "Validar Token" para comprobar la integridad del contenido.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const base64UrlEncode = (str) => btoa(unescape(encodeURIComponent(str))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+        
+        async function generarJWT() {
+            const secret = document.getElementById('secretKey').value || 'secret';
+            const payload = document.getElementById('payloadData').value;
+            const encoder = new TextEncoder();
+            const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+            const body = base64UrlEncode(payload);
+            const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+            const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(`${header}.${body}`));
+            const signatureB64 = btoa(String.fromCharCode(...new Uint8Array(signature))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+            document.getElementById('jwtResult').value = `${header}.${body}.${signatureB64}`;
+        }
+
+        async function verificarJWT() {
+            const token = document.getElementById('jwtResult').value;
+            const secret = document.getElementById('verifyKey').value;
+            const output = document.getElementById('validationResult');
+            
+            try {
+                const [header, body, sig] = token.split('.');
+                const encoder = new TextEncoder();
+                const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+                
+                const sigBuf = Uint8Array.from(atob(sig.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+                const isValid = await crypto.subtle.verify("HMAC", key, sigBuf, encoder.encode(`${header}.${body}`));
+                
+                output.innerHTML = isValid 
+                    ? `<span class="text-green-400 font-bold">✅ ¡Token Válido!</span><br>Datos: ${atob(body.replace(/-/g, '+').replace(/_/g, '/'))}` 
+                    : `<span class="text-red-400 font-bold">❌ ¡Token Inválido o clave incorrecta!</span>`;
+            } catch (e) {
+                output.innerHTML = `<span class="text-red-400">Error: Formato de token inválido.</span>`;
+            }
+        }
+
+        function copiarAlPortapapeles() {
+            const copyText = document.getElementById("jwtResult");
+            if (!copyText.value) {
+                alert("Primero debes generar un token.");
+                return;
+            }
+            copyText.select();
+            document.execCommand("copy");
+            alert("¡Token copiado al portapapeles!");
+        }
+    </script>
+</body>
+</html>
